@@ -507,14 +507,51 @@ const YORUBA_SYL_NAS=new Set(["m","n"]);
 const YORUBA_ATR_PLUS=new Set(["i","e","o","u"]);
 const YORUBA_ATR_MINUS=new Set(["ɛ","ɔ"]);
 
-// Extract base vowel from a tone-diacritized symbol (e.g. "aˊ" → "a")
+// Map from diacritic tile symbol (modifier letter) → Unicode combining diacritic
+const YORUBA_DIAC_COMBINING={
+  "ˊ":"́", // modifier acute  → combining acute  (high tone)
+  "ˉ":"̄", // modifier macron → combining macron (mid tone)
+  "ˋ":"̀", // modifier grave  → combining grave  (low tone)
+  "̃":"̃",  // combining tilde tile → combining tilde (nasalisation)
+};
+
+// Extract base vowel from any composed symbol.
+// Handles precomposed Unicode (é→e), combining sequences (ɛ́→ɛ),
+// and legacy modifier-letter form (aˊ→a).
 function yorubaBaseVowel(sym){
   if(!sym) return sym;
+  const stripped=sym.normalize("NFD").replace(/[̀-ͯ]/g,"");
+  if(stripped!==sym) return stripped;
   const last=sym[sym.length-1];
   if(YORUBA_TONE_DIACS.has(last)&&sym.length>1) return sym.slice(0,-1);
   return sym;
 }
 function isYorubaVowel(sym){return YORUBA_VOWELS.has(yorubaBaseVowel(sym));}
+
+// Compose a diacritic tile onto an existing board symbol.
+// Uses Unicode NFD/NFC so é+̃ → ẽ́, ɛ+ˊ → ɛ́, etc.
+function yorubaCompose(existingSym, diac){
+  const combining=YORUBA_DIAC_COMBINING[diac];
+  if(!combining) return existingSym+diac;
+  return (existingSym.normalize("NFD")+combining).normalize("NFC");
+}
+
+// Split a word string into grapheme clusters (base char + any combining diacritics).
+// Needed because ɛ́ is two code points but one logical segment.
+function splitYorubaGraphemes(str){
+  const g=[];
+  let i=0;
+  while(i<str.length){
+    let ch=str[i++];
+    while(i<str.length){
+      const cp=str.codePointAt(i);
+      if(cp>=0x0300&&cp<=0x036F){ch+=str[i];i++;}
+      else break;
+    }
+    g.push(ch);
+  }
+  return g;
+}
 
 function validateYorubaWord(tiles){
   const tl=tiles.filter(t=>t.type!=="boundary");
@@ -728,16 +765,22 @@ function diacEnv(diac,r,c){
     const L4_VALID=new Set(["ˊ","ˉ","ˋ","̃"]);
     if(!L4_VALID.has(diac))
       return "Level 4 (Yoruba) — only tone marks (ˊ ˉ ˋ) and nasalisation (̃) can be applied.";
+    // Use NFD to detect diacritics already on precomposed or combining-form symbols
+    const nfdBase=baseSym.normalize("NFD");
+    const baseVow=yorubaBaseVowel(baseSym);
+    const alreadyHasTone=/[̀́̄]/.test(nfdBase)||YORUBA_TONE_DIACS.has(baseSym[baseSym.length-1]);
+    const alreadyHasNasal=/̃/.test(nfdBase);
     if(L4_TONE.has(diac)){
-      // Tone mark: applies to base Yoruba vowels or syllabic nasals
-      const base=YORUBA_TONE_DIACS.has(baseSym[baseSym.length-1])&&baseSym.length>1?baseSym.slice(0,-1):baseSym;
-      if(!YORUBA_VOWELS.has(base)&&!YORUBA_SYL_NAS.has(base))
+      if(!YORUBA_VOWELS.has(baseVow)&&!YORUBA_SYL_NAS.has(baseVow))
         return "Tone marks apply to Yoruba vowels (a e ɛ i o ɔ u) or syllabic nasals (m, n) only.";
-      if(YORUBA_TONE_DIACS.has(baseSym[baseSym.length-1]))
+      if(alreadyHasTone)
         return "This tile already has a tone mark — only one tone per segment.";
       return null;
     }
-    // ̃ (nasalisation) falls through to its standard case below
+    // Nasalisation
+    if(alreadyHasNasal)
+      return "This tile already has nasalisation.";
+    // ̃ falls through to standard nasalisation adjacency check
   }
   // ────────────────────────────────────────────────────────────────────────
 
@@ -840,23 +883,25 @@ function diacEnv(diac,r,c){
 // Yoruba-specific phonological processes and returns a label string.
 function detectYorubaProcesses(wordStr){
   const processes=[];
-  // Tonal process: a tone-diacritic tile was placed on the word
-  const hasTone=[...wordStr].some(c=>YORUBA_TONE_DIACS.has(c));
+  const nfdWord=wordStr.normalize("NFD");
+  // Tonal process: acute U+0301, grave U+0300, or macron U+0304 present
+  const hasTone=/[̀́̄]/.test(nfdWord)||[...wordStr].some(c=>YORUBA_TONE_DIACS.has(c));
   if(hasTone) processes.push("Tonal process");
-  // Nasalisation
-  if(wordStr.includes("̃")) processes.push("Nasalisation");
-  // ATR harmony — log which class the word belongs to
-  const baseVs=[...wordStr].filter(c=>YORUBA_VOWELS.has(c));
+  // Nasalisation: combining tilde U+0303 or legacy tile symbol
+  const hasNasal=/̃/.test(nfdWord)||wordStr.includes("̃");
+  if(hasNasal) processes.push("Nasalisation");
+  // Split into grapheme clusters for ATR and elision (handles both precomposed and combining forms)
+  const graphemes=splitYorubaGraphemes(wordStr);
+  const baseVs=graphemes.map(g=>yorubaBaseVowel(g)).filter(b=>YORUBA_VOWELS.has(b));
   if(baseVs.length>=2){
     const hasP=baseVs.some(v=>YORUBA_ATR_PLUS.has(v));
     const hasM=baseVs.some(v=>YORUBA_ATR_MINUS.has(v));
     if(hasP&&!hasM) processes.push("ATR harmony [+ATR]");
     if(hasM&&!hasP) processes.push("ATR harmony [−ATR]");
   }
-  // Elision potential: two vowels that connect at a morpheme boundary
-  // Simple heuristic — flag if word contains VV (adjacent vowels in string)
-  for(let i=0;i<wordStr.length-1;i++){
-    const a=wordStr[i],b=wordStr[i+1];
+  // Elision potential: adjacent vowel graphemes
+  for(let i=0;i<graphemes.length-1;i++){
+    const a=yorubaBaseVowel(graphemes[i]),b=yorubaBaseVowel(graphemes[i+1]);
     if(YORUBA_VOWELS.has(a)&&YORUBA_VOWELS.has(b)){processes.push("Elision site (V+V)");break;}
   }
   return processes.join(" · ");
@@ -1472,7 +1517,8 @@ function onCell(r,c){
       const envErr=diacEnv(tile.symbol,r,c);
       if(envErr){showToast(envErr,"err");return;}
       // Optimistic board update so subsequent diacritic checks see accurate adjacency
-      G.board[r][c]={...G.board[r][c],symbol:G.board[r][c].symbol+tile.symbol,points:G.board[r][c].points+tile.points};
+      const _mpNewSym=G.level===4?yorubaCompose(G.board[r][c].symbol,tile.symbol):G.board[r][c].symbol+tile.symbol;
+      G.board[r][c]={...G.board[r][c],symbol:_mpNewSym,points:G.board[r][c].points+tile.points};
     } else {
       if(hasSymbol){showToast("Square occupied.","err");return;}
       // Optimistic board update so diacEnv checks on the next tile are accurate
@@ -1491,10 +1537,11 @@ function onCell(r,c){
     const envErr=diacEnv(tile.symbol,r,c);
     if(envErr){showToast(envErr,"err");return;}
     const prev={sym:bc.symbol,pts:bc.points};
-    G.board[r][c]={...bc,symbol:bc.symbol+tile.symbol,points:bc.points+tile.points,diac:tile.symbol};
+    const newSym=G.level===4?yorubaCompose(bc.symbol,tile.symbol):bc.symbol+tile.symbol;
+    G.board[r][c]={...bc,symbol:newSym,points:bc.points+tile.points,diac:tile.symbol};
     G.placed.push({row:r,col:c,isDiac:true,isBnd:false,prevSym:prev.sym,prevPts:prev.pts,tile:{...tile},hi:G.si});
     hand.splice(G.si,1);G.si=-1;
-    showToast(`Applied → ${bc.symbol}${tile.symbol}`,"ok");
+    showToast(`Applied → ${newSym}`,"ok");
     renderAll();return;
   }
 
