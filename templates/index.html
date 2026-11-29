@@ -146,27 +146,45 @@ html,body{background:var(--bg);color:var(--ink);font-family:Georgia,serif;min-he
    Targets actual buildUI() class names
 ══════════════════════════════════════════ */
 
-/* Portrait: scrollable layout — no rotate-lock */
+/* Portrait: scrollable layout — panel shown below board */
 @media(max-width:900px) and (orientation:portrait){
   .main-layout {
     flex-direction: column !important;
-    align-items: center !important;
+    align-items: stretch !important;
     overflow-x: hidden;
   }
+  /* board-outer becomes a column: board on top, tile-ref below */
   .board-outer {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start;
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch;
     width: 100%;
+  }
+  /* board keeps natural width; parent scrolls horizontally */
+  .board-outer > .board {
+    flex-shrink: 0;
   }
   .scoreboard, .word-log {
     width: 100% !important;
     max-width: 100% !important;
   }
-  .tile-ref { display: none !important; }
+  /* tile-ref: show below board, full-width, horizontal scroll */
+  .tile-ref {
+    max-width: 100% !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    -webkit-overflow-scrolling: touch;
+    border-top: 1px solid #2a2f36;
+    padding: 6px !important;
+  }
   .jeremi-side { display: none !important; }
 }
 
-@media(max-width:900px) and (orientation:landscape){
+@media(max-width:1200px) and (orientation:landscape){
 
   /* Full screen */
   html,body {
