@@ -253,9 +253,11 @@ function initMP(serverUrl,roomCode,playerName){
         document.getElementById("infoBtns").innerHTML="";
       } else {
         // Show challenge window to other players
+        const _mpProc=d.processes?`<p style='color:#4cc97a;font-size:12px;text-align:center;margin-top:4px'>🗣 ${d.processes}</p>`:"";
         showInfo("Challenge?",
           "<div style='text-align:center;font-size:22px;font-weight:bold;color:#c9a227;padding:8px 0'>"+d.word+"</div>"+
           "<div style='text-align:center;font-size:26px;font-weight:bold'>"+d.score+" pts</div>"+
+          _mpProc+
           "<p style='color:#8b9099;font-size:12px;text-align:center;margin-top:6px'>"+d.player+" played this word. Challenge or accept?</p>",
           null, null);
         document.getElementById("infoBtns").innerHTML=
@@ -371,15 +373,29 @@ function setLanguage(lang){
   if(btn)btn.classList.add("active");
 }
 
-// ─── YORUBA TILE DATA (Level 4 — IPA phonetic, not orthographic) ─────────
-// 7 IPA base vowels — tone is a SEPARATE diacritic tile, not baked into vowel symbol.
-// Tone diacritics: ˊ (high/acute), ˉ (mid/macron), ˋ (low/grave) placed on top of a vowel.
-// Nasalisation: ̃ (combining tilde) already in T, also legal in L4.
+// ─── YORUBA TILE DATA (Level 4 — IPA phonetic, pre-toned) ────────────────
+// Tone is BAKED INTO every vowel tile from the onset — Yoruba is a tonal
+// language and no vowel is ever toneless. 7 vowels × 3 tones = 21 tiles.
+//   á é ɛ́ í ó ɔ́ ú  — High (acute)
+//   ā ē ɛ̄ ī ō ɔ̄ ū  — Mid (macron)
+//   à è ɛ̀ ì ò ɔ̀ ù  — Low (grave)
+// Points by vowel frequency (like L1): a=3 · i=4 · o=4 · e=6 · u=8 · ɛ=11 · ɔ=11.
+// All 3 tone variants of a vowel share the same point value.
+// Nasalisation (̃) is the ONLY diacritic tile — applied on top of a toned vowel.
 const YT={
-  // 7 IPA base vowels — no tone marks embedded
-  "a":{c:8,p:4,t:"V"},"e":{c:6,p:5,t:"V"},"ɛ":{c:6,p:5,t:"V"},
-  "i":{c:7,p:5,t:"V"},"o":{c:6,p:5,t:"V"},"ɔ":{c:6,p:5,t:"V"},
-  "u":{c:5,p:6,t:"V"},
+  // High tone vowels (combining acute U+0301)
+  // Points reflect Yoruba vowel frequency: a(3) i(4) o(4) e(6) u(8) ɛ(11) ɔ(11)
+  "á":{c:5,p:3,t:"V"},"é":{c:4,p:6,t:"V"},"ɛ́":{c:3,p:11,t:"V"},
+  "í":{c:5,p:4,t:"V"},"ó":{c:5,p:4,t:"V"},"ɔ́":{c:3,p:11,t:"V"},
+  "ú":{c:3,p:8,t:"V"},
+  // Mid tone vowels (combining macron U+0304)
+  "ā":{c:5,p:3,t:"V"},"ē":{c:4,p:6,t:"V"},"ɛ̄":{c:3,p:11,t:"V"},
+  "ī":{c:5,p:4,t:"V"},"ō":{c:5,p:4,t:"V"},"ɔ̄":{c:3,p:11,t:"V"},
+  "ū":{c:3,p:8,t:"V"},
+  // Low tone vowels (combining grave U+0300)
+  "à":{c:5,p:3,t:"V"},"è":{c:4,p:6,t:"V"},"ɛ̀":{c:3,p:11,t:"V"},
+  "ì":{c:5,p:4,t:"V"},"ò":{c:5,p:4,t:"V"},"ɔ̀":{c:3,p:11,t:"V"},
+  "ù":{c:3,p:8,t:"V"},
   // Yoruba consonants (IPA phonetic representation)
   "b":{c:4,p:5,t:"C"},"d":{c:4,p:5,t:"C"},"f":{c:3,p:6,t:"C"},
   "g":{c:3,p:6,t:"C"},"gb":{c:3,p:7,t:"C"},"h":{c:2,p:8,t:"C"},
@@ -388,12 +404,8 @@ const YT={
   "p":{c:3,p:6,t:"C"},"r":{c:4,p:5,t:"C"},"s":{c:5,p:4,t:"C"},
   "ʃ":{c:3,p:6,t:"C"},"t":{c:4,p:5,t:"C"},"w":{c:4,p:5,t:"C"},
   "j":{c:4,p:5,t:"C"},
-  // Tone diacritics (separate tiles — placed on base vowel or syllabic nasal)
-  "ˊ":{c:10,p:3,t:"D",cat:"TONE_H"},   // HIGH tone (modifier letter acute)
-  "ˉ":{c:8,p:2,t:"D",cat:"TONE_M"},    // MID tone (modifier letter macron)
-  "ˋ":{c:10,p:3,t:"D",cat:"TONE_L"},   // LOW tone (modifier letter grave)
-  // Nasalisation — same combining tilde as L1-L3, also legal in L4
-  "̃":{c:5,p:4,t:"D",cat:"NAS"},
+  // Nasalisation diacritic — applied on top of any toned vowel (e.g. á+̃)
+  "̃":{c:5,p:8,t:"D",cat:"NAS"},
 };
 
 function buildYorubaBag(){
@@ -498,8 +510,8 @@ function validateWord(tiles){
 
 // ─── YORUBA SYLLABLE VALIDATION (Level 4) ───────────────────
 // Yoruba syllable structure: CV, V, or N (syllabic nasal) only.
-// No codas, no consonant clusters. Tone is a separate diacritic tile.
-// ATR harmony: +ATR /i,e,o,u/ and −ATR /ɛ,ɔ/ cannot mix in one word.
+// No codas, no consonant clusters. Tone is PRE-COMPOSED on every vowel tile.
+// 7 vowels × 3 tones (H=acute, M=macron, L=grave) = 21 distinct vowel tiles.
 const YORUBA_VOWELS=new Set(["a","e","ɛ","i","o","ɔ","u"]);
 const YORUBA_TONE_DIACS=new Set(["ˊ","ˉ","ˋ"]);
 // m and n can be syllabic nasals (stand alone as a syllable)
@@ -556,6 +568,16 @@ function splitYorubaGraphemes(str){
 function validateYorubaWord(tiles){
   const tl=tiles.filter(t=>t.type!=="boundary");
   if(!tl.length) return{ok:false,r:"No tiles"};
+
+  // Mandatory tone: Yoruba is tonal — every vowel (and syllabic nasal) must carry a tone mark
+  for(const tile of tl){
+    const sym=tile.symbol;
+    const base=yorubaBaseVowel(sym);
+    if(YORUBA_VOWELS.has(base)||YORUBA_SYL_NAS.has(base)){
+      const hasTone=/[̀́̄]/.test(sym.normalize("NFD"));
+      if(!hasTone) return{ok:false,r:`/${base}/ has no tone — use a toned tile (á/ā/à, é/ē/è …). In Yoruba every vowel must carry a tone.`};
+    }
+  }
 
   // Syllable structure: CV, V, or syllabic nasal N
   let i=0;
@@ -750,28 +772,17 @@ function diacEnv(diac,r,c){
   const has=set=>adj.some(s=>set.has(s));
 
   // ── Level 4 (Yoruba) guard ───────────────────────────────────────────────
-  // Only tone marks and nasalisation are valid in L4; all other diacritics rejected.
+  // Tone is baked into vowel tiles; only nasalisation (̃) can be applied.
   if(G.level===4){
-    const L4_TONE=new Set(["ˊ","ˉ","ˋ"]);
-    const L4_VALID=new Set(["ˊ","ˉ","ˋ","̃"]);
-    if(!L4_VALID.has(diac))
-      return "Level 4 (Yoruba) — only tone marks (ˊ ˉ ˋ) and nasalisation (̃) can be applied.";
-    // Use NFD to detect diacritics already on precomposed or combining-form symbols
+    if(diac!=="̃")
+      return "Level 4 (Yoruba) — tone is already on the vowel tile. Only nasalisation (̃) can be added.";
     const nfdBase=baseSym.normalize("NFD");
     const baseVow=yorubaBaseVowel(baseSym);
-    const alreadyHasTone=/[̀́̄]/.test(nfdBase)||YORUBA_TONE_DIACS.has(baseSym[baseSym.length-1]);
-    const alreadyHasNasal=/̃/.test(nfdBase);
-    if(L4_TONE.has(diac)){
-      if(!YORUBA_VOWELS.has(baseVow)&&!YORUBA_SYL_NAS.has(baseVow))
-        return "Tone marks apply to Yoruba vowels (a e ɛ i o ɔ u) or syllabic nasals (m, n) only.";
-      if(alreadyHasTone)
-        return "This tile already has a tone mark — only one tone per segment.";
-      return null;
-    }
-    // Nasalisation
-    if(alreadyHasNasal)
+    if(!YORUBA_VOWELS.has(baseVow)&&!YORUBA_SYL_NAS.has(baseVow))
+      return "Nasalisation applies to Yoruba vowels only (á, ā, à, etc.).";
+    if(/̃/.test(nfdBase))
       return "This tile already has nasalisation.";
-    // ̃ falls through to standard nasalisation adjacency check
+    return null;
   }
   // ────────────────────────────────────────────────────────────────────────
 
@@ -870,32 +881,35 @@ function diacEnv(diac,r,c){
 }
 
 // ─── YORUBA PROCESS DETECTION (Level 4) ──────────────────────
-// Called after a word is finalised; analyses the word string for
-// Yoruba-specific phonological processes and returns a label string.
+// Returns [{name, bonus}] for each detected Yoruba-specific phonological process.
+// Tone is mandatory in L4, so the bonus is for TONAL PATTERNS, not mere presence.
 function detectYorubaProcesses(wordStr){
-  const processes=[];
+  const found=[];
   const nfdWord=wordStr.normalize("NFD");
-  // Tonal process: acute U+0301, grave U+0300, or macron U+0304 present
-  const hasTone=/[̀́̄]/.test(nfdWord)||[...wordStr].some(c=>YORUBA_TONE_DIACS.has(c));
-  if(hasTone) processes.push("Tonal process");
-  // Nasalisation: combining tilde U+0303 or legacy tile symbol
-  const hasNasal=/̃/.test(nfdWord)||wordStr.includes("̃");
-  if(hasNasal) processes.push("Nasalisation");
-  // Split into grapheme clusters for ATR and elision (handles both precomposed and combining forms)
   const graphemes=splitYorubaGraphemes(wordStr);
-  const baseVs=graphemes.map(g=>yorubaBaseVowel(g)).filter(b=>YORUBA_VOWELS.has(b));
-  if(baseVs.length>=2){
-    const hasP=baseVs.some(v=>YORUBA_ATR_PLUS.has(v));
-    const hasM=baseVs.some(v=>YORUBA_ATR_MINUS.has(v));
-    if(hasP&&!hasM) processes.push("ATR harmony [+ATR]");
-    if(hasM&&!hasP) processes.push("ATR harmony [−ATR]");
+
+  // Collect distinct tones present in the word
+  const tones=new Set();
+  for(const g of graphemes){
+    const n=g.normalize("NFD");
+    if(/́/.test(n)) tones.add("H");
+    if(/̄/.test(n)) tones.add("M");
+    if(/̀/.test(n)) tones.add("L");
   }
-  // Elision potential: adjacent vowel graphemes
+  // Tonal contrast (>1 distinct tone) earns more than a uniform tone spread
+  if(tones.size>1) found.push({name:"Tonal contrast ("+[...tones].join("+")+")",bonus:15});
+  else if(tones.size===1) found.push({name:"Uniform tone ["+[...tones][0]+"]",bonus:5});
+
+  // Nasalisation: combining tilde U+0303 on any segment
+  if(/̃/.test(nfdWord)) found.push({name:"Nasalisation",bonus:10});
+
+  // Elision site: adjacent vowel graphemes (V·V sequence)
   for(let i=0;i<graphemes.length-1;i++){
     const a=yorubaBaseVowel(graphemes[i]),b=yorubaBaseVowel(graphemes[i+1]);
-    if(YORUBA_VOWELS.has(a)&&YORUBA_VOWELS.has(b)){processes.push("Elision site (V+V)");break;}
+    if(YORUBA_VOWELS.has(a)&&YORUBA_VOWELS.has(b)){found.push({name:"Elision site (V·V)",bonus:10});break;}
   }
-  return processes.join(" · ");
+
+  return found; // [{name, bonus}]
 }
 
 // ─── SCORING ─────────────────────────────────────────────────
@@ -1618,20 +1632,24 @@ function confirmPlay(){
     if(word.length<1){showToast("Diacritic must be on a tile that forms a word.","err");return;}
     const ws=word.filter(t=>t.type!=="boundary").map(t=>t.symbol).join("");
     const pset=new Set(dp.map(p=>`${p.row},${p.col}`));
-    const total=scoreTiles(word,pset);
+    let total=scoreTiles(word,pset);
     const res=G.level===4?validateYorubaWord(word):G.level===3?validateL3Word(word):validateWord(word);
     if(!res.ok){G.placed=[];showToast("❌ "+res.r,"err");return;}
+    let _l4procs=[];
+    if(G.level===4){_l4procs=detectYorubaProcesses(ws);total+=_l4procs.reduce((s,p)=>s+p.bonus,0);}
     const ni=(G.ci+1)%G.players.length;
-    if(G.players[ni].isAI){finalise(ws,total,pset);return;}
+    if(G.players[ni].isAI){finalise(ws,total,pset,_l4procs);return;}
+    const _procInfo=_l4procs.length?`<p style="color:#4cc97a;font-size:12px;text-align:center;margin-top:4px">${_l4procs.map(p=>`🗣 ${p.name} +${p.bonus}pts`).join(" · ")}</p>`:"";
     showInfo("Challenge?",
       `<div style="text-align:center;font-size:22px;font-weight:bold;color:#c9a227;padding:8px 0">/${ws}/</div>
       <div style="text-align:center;font-size:26px;font-weight:bold">${total} pts</div>
+      ${_procInfo}
       <p style="color:#8b9099;font-size:12px;margin-top:6px">${G.players[ni].name}: challenge or accept?</p>`,
       null,null);
     document.getElementById("infoBtns").innerHTML=`
       <button class="btn" style="background:#a33;color:#fff" onclick="doChallenge(true)">✗ Challenge</button>
       <button class="btn primary" onclick="doChallenge(false)">✓ Accept</button>`;
-    window._pp={ws,total,pset};
+    window._pp={ws,total,pset,_l4procs};
     return;
   }
 
@@ -1666,28 +1684,32 @@ function confirmPlay(){
   }
   if(rp.length===9)total+=30;
   const ws=words[0].filter(t=>t.type!=="boundary").map(t=>t.symbol).join("");
+  let _l4procs=[];
+  if(G.level===4){_l4procs=detectYorubaProcesses(ws);total+=_l4procs.reduce((s,p)=>s+p.bonus,0);}
   const ni=(G.ci+1)%G.players.length;
 
-  if(G.players[ni].isAI){finalise(ws,total,pset);return;}
+  if(G.players[ni].isAI){finalise(ws,total,pset,_l4procs);return;}
 
+  const _procInfo=_l4procs.length?`<p style="color:#4cc97a;font-size:12px;text-align:center;margin-top:4px">${_l4procs.map(p=>`🗣 ${p.name} +${p.bonus}pts`).join(" · ")}</p>`:"";
   showInfo("Challenge?",`
     <div style="text-align:center;font-size:22px;font-weight:bold;color:#c9a227;padding:8px 0">/${ws}/</div>
-    <div style="text-align:center;font-size:26px;font-weight:bold">${total} pts${rp.length===9?" (+30)":""}</div>
+    <div style="text-align:center;font-size:26px;font-weight:bold">${total} pts${rp.length===9?" (+30 bingo)":""}</div>
+    ${_procInfo}
     <p style="color:#8b9099;font-size:12px;margin-top:6px">${G.players[ni].name}: challenge or accept?</p>`,
     null,null);
   document.getElementById("infoBtns").innerHTML=`
     <button class="btn" style="background:#a33;color:#fff" onclick="doChallenge(true)">✗ Challenge</button>
     <button class="btn primary" onclick="doChallenge(false)">✓ Accept</button>`;
-  window._pp={ws,total,pset};
+  window._pp={ws,total,pset,_l4procs};
 }
 
 function doChallenge(ch){
   document.getElementById("ovInfo").classList.remove("show");
   if(ch){rollback();showToast("Challenge upheld — word withdrawn.","info");}
-  else{const{ws,total,pset}=window._pp;finalise(ws,total,pset);}
+  else{const{ws,total,pset,_l4procs}=window._pp;finalise(ws,total,pset,_l4procs);}
 }
 
-function finalise(ws,total,pset){
+function finalise(ws,total,pset,l4procs){
   // Local game only - MP is handled in confirmPlay
   if(MP.active){return;}
 
@@ -1703,11 +1725,16 @@ function finalise(ws,total,pset){
     }
   }
 
-  // Level 4 — Yoruba: detect phonological processes
+  // Level 4 — Yoruba: process bonuses were added in confirmPlay; toast and log here
   let processes=undefined;
   if(G.level===4){
-    const proc=detectYorubaProcesses(ws);
-    if(proc) processes=proc;
+    const procs=l4procs&&l4procs.length?l4procs:detectYorubaProcesses(ws);
+    if(procs.length){
+      processes=procs.map(p=>p.name).join(" · ");
+      setTimeout(()=>{
+        procs.forEach((p,idx)=>setTimeout(()=>showToast(`🗣 ${p.name}  +${p.bonus}pts`,"ok"),idx*700));
+      },400);
+    }
   }
 
   G.players[G.ci].score+=total;G.bht=true;
@@ -1715,7 +1742,8 @@ function finalise(ws,total,pset){
   const needed=9-G.players[G.ci].hand.length;
   if(needed>0)G.players[G.ci].hand.push(...drawTiles(needed));
   G.placed=[];
-  if(!discoveryBonus)showToast(`+${total} pts ✓`,"ok");
+  const silentToast=(discoveryBonus)||(G.level===4&&l4procs&&l4procs.length);
+  if(!silentToast)showToast(`+${total} pts ✓`,"ok");
   advanceTurn();
 }
 
@@ -1901,10 +1929,10 @@ const LEVEL_HELP = {
     rules: [
       "Only Yoruba consonants and vowels are in the tile bag. Tiles are in IPA phonetic representation.",
       "Only strictly open syllables are allowed: CV, V, or syllabic nasal (m / n). No codas, no consonant clusters.",
-      "7 IPA vowels: a  e  ɛ  i  o  ɔ  u — any vowel can appear freely in any syllable of a word.",
-      "Tone is on a separate tier: place tone diacritic tiles onto vowel or nasal tiles. ˊ = High, ˉ = Mid, ˋ = Low. One tone per segment.",
-      "Nasalisation (̃) can also be placed on a vowel tile. Tone and nasalisation diacritics are the only diacritics allowed in Level 4.",
-      "Phonological processes detected (tonal, nasalisation, elision sites) are logged in the word history."
+      "7 IPA vowels: a  e  ɛ  i  o  ɔ  u — any vowel can appear freely in any syllable.",
+      "Tone is built into every vowel tile — á é ɛ́ í ó ɔ́ ú (High) · ā ē ɛ̄ ī ō ɔ̄ ū (Mid) · à è ɛ̀ ì ò ɔ̀ ù (Low). Points reflect Yoruba frequency: à/á/ā=3 · ì/í/ī & ò/ó/ō=4 · è/é/ē=6 · ù/ú/ū=8 · ɛ̀/ɛ́/ɛ̄ & ɔ̀/ɔ́/ɔ̄=11. All 3 tones of a vowel share the same value.",
+      "Nasalisation (̃) is the only diacritic tile in L4 — apply it on top of any toned vowel (e.g. á+̃ → ã́).",
+      "Process bonuses: Tonal contrast (>1 tone in word) +15 · Uniform tone +5 · Nasalisation +10 · Elision site V·V +10 · Play all 9 tiles: +30 bingo bonus."
     ]
   }
 };
