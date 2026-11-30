@@ -404,11 +404,12 @@ const YT={
   "p":{c:3,p:6,t:"C"},"r":{c:4,p:5,t:"C"},"s":{c:5,p:4,t:"C"},
   "ʃ":{c:3,p:6,t:"C"},"t":{c:4,p:5,t:"C"},"w":{c:4,p:5,t:"C"},
   "j":{c:4,p:5,t:"C"},
-  // Toned syllabic nasals — only used when m or n stands alone as a syllable.
-  // Onset m/n (before a vowel) uses the plain tiles above; these carry the tone.
-  // ḿ/m̄/m̀ and ń/n̄/ǹ — 2 of each, 7 pts (rarer than onset use)
+  // Toned syllabic nasals — only for syllabic (non-onset) use, with place-assimilation:
+  //   ɱ (labiodental) before /f/ only · m (bilabial) before /b/ only · n before all other Cs
+  // Onset m/n (before a vowel) use the plain tiles above; ɱ never appears as an onset.
   "ḿ":{c:2,p:7,t:"C"},"m̄":{c:2,p:7,t:"C"},"m̀":{c:2,p:7,t:"C"},
   "ń":{c:2,p:7,t:"C"},"n̄":{c:2,p:7,t:"C"},"ǹ":{c:2,p:7,t:"C"},
+  "ɱ́":{c:2,p:8,t:"C"},"ɱ̄":{c:2,p:8,t:"C"},"ɱ̀":{c:2,p:8,t:"C"},
   // Nasalisation diacritic — applied on top of any toned vowel (e.g. á+̃)
   "̃":{c:5,p:8,t:"D",cat:"NAS"},
 };
@@ -519,8 +520,9 @@ function validateWord(tiles){
 // 7 vowels × 3 tones (H=acute, M=macron, L=grave) = 21 distinct vowel tiles.
 const YORUBA_VOWELS=new Set(["a","e","ɛ","i","o","ɔ","u"]);
 const YORUBA_TONE_DIACS=new Set(["ˊ","ˉ","ˋ"]);
-// m and n can be syllabic nasals (stand alone as a syllable)
-const YORUBA_SYL_NAS=new Set(["m","n"]);
+// Three syllabic nasals — place-assimilated to the following consonant:
+//   ɱ (labiodental) before /f/ only  |  m (bilabial) before /b/ only  |  n (alveolar) before anything else
+const YORUBA_SYL_NAS=new Set(["m","n","ɱ"]);
 const YORUBA_ATR_PLUS=new Set(["i","e","o","u"]);
 const YORUBA_ATR_MINUS=new Set(["ɛ","ɔ"]);
 
@@ -575,8 +577,9 @@ function validateYorubaWord(tiles){
   if(!tl.length) return{ok:false,r:"No tiles"};
 
   // Mandatory tone: every vowel must carry a tone.
-  // m/n only need a tone when syllabic (standing alone — not followed by a vowel).
-  // Onset m/n (before a vowel) is a plain consonant and needs no tone.
+  // Syllabic nasals (m/n/ɱ not before a vowel) also need a tone mark.
+  // Plain onset m/n (before a vowel) need no tone.
+  // ɱ is NEVER an onset — it is always syllabic (before /f/ only).
   for(let ti=0;ti<tl.length;ti++){
     const sym=tl[ti].symbol;
     const base=yorubaBaseVowel(sym);
@@ -584,10 +587,11 @@ function validateYorubaWord(tiles){
     if(YORUBA_VOWELS.has(base)){
       if(!hasTone) return{ok:false,r:`/${base}/ has no tone — use a toned tile (á/ā/à, é/ē/è …). In Yoruba every vowel must carry a tone.`};
     } else if(YORUBA_SYL_NAS.has(base)){
-      // syllabic only when the next tile is NOT a vowel (or there is no next tile)
       const nxt=ti+1<tl.length?tl[ti+1].symbol:null;
-      if(!nxt||!isYorubaVowel(nxt)){
-        if(!hasTone) return{ok:false,r:`/${base}/ is a syllabic nasal here — use a toned tile (ḿ/m̄/m̀ or ń/n̄/ǹ).`};
+      const nxtIsVowel=nxt&&isYorubaVowel(nxt);
+      // ɱ is never an onset — always requires tone
+      if(base==="ɱ"||!nxtIsVowel){
+        if(!hasTone) return{ok:false,r:`/${base}/ is a syllabic nasal here — use a toned tile (ḿ/m̄/m̀, ń/n̄/ǹ, or ɱ́/ɱ̄/ɱ̀).`};
       }
     }
   }
@@ -603,6 +607,20 @@ function validateYorubaWord(tiles){
       if(nextSym&&isYorubaVowel(nextSym)){
         i+=2;
       } else if(YORUBA_SYL_NAS.has(yorubaBaseVowel(sym))){
+        // Syllabic nasal — enforce place-assimilation co-occurrence:
+        //   ɱ (labiodental) → must precede /f/ only
+        //   m (bilabial)    → must precede /b/ only
+        //   n (alveolar)    → must NOT precede /b/ or /f/
+        const nasBase=yorubaBaseVowel(sym);
+        const nextBase=nextSym?yorubaBaseVowel(nextSym):null;
+        if(nextBase&&!YORUBA_VOWELS.has(nextBase)){
+          if(nasBase==="ɱ"&&nextBase!=="f")
+            return{ok:false,r:`Syllabic /ɱ/ (labiodental nasal) can only precede /f/ — it assimilates in place. Use /ń/ before /${nextBase}/.`};
+          if(nasBase==="m"&&nextBase!=="b")
+            return{ok:false,r:`Syllabic /m/ (bilabial nasal) can only precede /b/ — it assimilates in place. Use /ń/ before /${nextBase}/, or /ɱ́/ before /f/.`};
+          if(nasBase==="n"&&(nextBase==="b"||nextBase==="f"))
+            return{ok:false,r:`Syllabic /n/ cannot precede /${nextBase}/ — use /ḿ/ before /b/ or /ɱ́/ before /f/.`};
+        }
         i++;
       } else {
         if(!nextSym)
@@ -1078,7 +1096,17 @@ function validYorubaStruct(syms){
     if(isYorubaVowel(s)){i++;continue;}
     const nxt=i+1<syms.length?syms[i+1]:null;
     if(nxt&&isYorubaVowel(nxt)){i+=2;continue;}
-    if(YORUBA_SYL_NAS.has(yorubaBaseVowel(s))){i++;continue;}
+    if(YORUBA_SYL_NAS.has(yorubaBaseVowel(s))){
+      // Enforce place-assimilation: ɱ→f only, m→b only, n→not b/f
+      const nb=yorubaBaseVowel(s);
+      const nxtb=nxt?yorubaBaseVowel(nxt):null;
+      if(nxtb&&!YORUBA_VOWELS.has(nxtb)){
+        if(nb==="ɱ"&&nxtb!=="f") return false;
+        if(nb==="m"&&nxtb!=="b") return false;
+        if(nb==="n"&&(nxtb==="b"||nxtb==="f")) return false;
+      }
+      i++;continue;
+    }
     return false; // coda or cluster → reject
   }
   return true;
@@ -1944,7 +1972,7 @@ const LEVEL_HELP = {
       "Only strictly open syllables are allowed: CV, V, or syllabic nasal. No codas, no consonant clusters.",
       "7 IPA vowels: a  e  ɛ  i  o  ɔ  u — any vowel can appear freely in any syllable.",
       "Tone is built into every vowel tile — á é ɛ́ í ó ɔ́ ú (High) · ā ē ɛ̄ ī ō ɔ̄ ū (Mid) · à è ɛ̀ ì ò ɔ̀ ù (Low). Points reflect Yoruba frequency: à/á/ā=3 · ì/í/ī & ò/ó/ō=4 · è/é/ē=6 · ù/ú/ū=8 · ɛ̀/ɛ́/ɛ̄ & ɔ̀/ɔ́/ɔ̄=11. All 3 tones of a vowel share the same value.",
-      "Syllabic nasals: m and n as onset consonants (before a vowel) use plain tiles. When m or n stands ALONE as a syllable it needs a toned tile — ḿ/m̄/m̀ (high/mid/low) or ń/n̄/ǹ.",
+      "Syllabic nasals assimilate in place: /ɱ/ (labiodental) before /f/ only · /m/ (bilabial) before /b/ only · /n/ (alveolar) before all other consonants. Each needs a toned tile when syllabic (ɱ́/ɱ̄/ɱ̀, ḿ/m̄/m̀, ń/n̄/ǹ). Plain m/n as CV onsets (before a vowel) need no tone.",
       "Nasalisation (̃) is the only diacritic tile in L4 — apply it on top of any toned vowel (e.g. á+̃ → ã́).",
       "Process bonuses: Tonal contrast (>1 tone in word) +15 · Uniform tone +5 · Nasalisation +10 · Elision site V·V +10 · Play all 9 tiles: +30 bingo bonus."
     ]
