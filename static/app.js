@@ -404,6 +404,11 @@ const YT={
   "p":{c:3,p:6,t:"C"},"r":{c:4,p:5,t:"C"},"s":{c:5,p:4,t:"C"},
   "ʃ":{c:3,p:6,t:"C"},"t":{c:4,p:5,t:"C"},"w":{c:4,p:5,t:"C"},
   "j":{c:4,p:5,t:"C"},
+  // Toned syllabic nasals — only used when m or n stands alone as a syllable.
+  // Onset m/n (before a vowel) uses the plain tiles above; these carry the tone.
+  // ḿ/m̄/m̀ and ń/n̄/ǹ — 2 of each, 7 pts (rarer than onset use)
+  "ḿ":{c:2,p:7,t:"C"},"m̄":{c:2,p:7,t:"C"},"m̀":{c:2,p:7,t:"C"},
+  "ń":{c:2,p:7,t:"C"},"n̄":{c:2,p:7,t:"C"},"ǹ":{c:2,p:7,t:"C"},
   // Nasalisation diacritic — applied on top of any toned vowel (e.g. á+̃)
   "̃":{c:5,p:8,t:"D",cat:"NAS"},
 };
@@ -569,13 +574,21 @@ function validateYorubaWord(tiles){
   const tl=tiles.filter(t=>t.type!=="boundary");
   if(!tl.length) return{ok:false,r:"No tiles"};
 
-  // Mandatory tone: Yoruba is tonal — every vowel (and syllabic nasal) must carry a tone mark
-  for(const tile of tl){
-    const sym=tile.symbol;
+  // Mandatory tone: every vowel must carry a tone.
+  // m/n only need a tone when syllabic (standing alone — not followed by a vowel).
+  // Onset m/n (before a vowel) is a plain consonant and needs no tone.
+  for(let ti=0;ti<tl.length;ti++){
+    const sym=tl[ti].symbol;
     const base=yorubaBaseVowel(sym);
-    if(YORUBA_VOWELS.has(base)||YORUBA_SYL_NAS.has(base)){
-      const hasTone=/[̀́̄]/.test(sym.normalize("NFD"));
+    const hasTone=/[̀́̄]/.test(sym.normalize("NFD"));
+    if(YORUBA_VOWELS.has(base)){
       if(!hasTone) return{ok:false,r:`/${base}/ has no tone — use a toned tile (á/ā/à, é/ē/è …). In Yoruba every vowel must carry a tone.`};
+    } else if(YORUBA_SYL_NAS.has(base)){
+      // syllabic only when the next tile is NOT a vowel (or there is no next tile)
+      const nxt=ti+1<tl.length?tl[ti+1].symbol:null;
+      if(!nxt||!isYorubaVowel(nxt)){
+        if(!hasTone) return{ok:false,r:`/${base}/ is a syllabic nasal here — use a toned tile (ḿ/m̄/m̀ or ń/n̄/ǹ).`};
+      }
     }
   }
 
@@ -589,7 +602,7 @@ function validateYorubaWord(tiles){
       const nextSym=i+1<tl.length?tl[i+1].symbol:null;
       if(nextSym&&isYorubaVowel(nextSym)){
         i+=2;
-      } else if(YORUBA_SYL_NAS.has(sym)){
+      } else if(YORUBA_SYL_NAS.has(yorubaBaseVowel(sym))){
         i++;
       } else {
         if(!nextSym)
@@ -1065,7 +1078,7 @@ function validYorubaStruct(syms){
     if(isYorubaVowel(s)){i++;continue;}
     const nxt=i+1<syms.length?syms[i+1]:null;
     if(nxt&&isYorubaVowel(nxt)){i+=2;continue;}
-    if(YORUBA_SYL_NAS.has(s)){i++;continue;}
+    if(YORUBA_SYL_NAS.has(yorubaBaseVowel(s))){i++;continue;}
     return false; // coda or cluster → reject
   }
   return true;
@@ -1928,9 +1941,10 @@ const LEVEL_HELP = {
     title: "Level 4 — Language-Specific (Yoruba)",
     rules: [
       "Only Yoruba consonants and vowels are in the tile bag. Tiles are in IPA phonetic representation.",
-      "Only strictly open syllables are allowed: CV, V, or syllabic nasal (m / n). No codas, no consonant clusters.",
+      "Only strictly open syllables are allowed: CV, V, or syllabic nasal. No codas, no consonant clusters.",
       "7 IPA vowels: a  e  ɛ  i  o  ɔ  u — any vowel can appear freely in any syllable.",
       "Tone is built into every vowel tile — á é ɛ́ í ó ɔ́ ú (High) · ā ē ɛ̄ ī ō ɔ̄ ū (Mid) · à è ɛ̀ ì ò ɔ̀ ù (Low). Points reflect Yoruba frequency: à/á/ā=3 · ì/í/ī & ò/ó/ō=4 · è/é/ē=6 · ù/ú/ū=8 · ɛ̀/ɛ́/ɛ̄ & ɔ̀/ɔ́/ɔ̄=11. All 3 tones of a vowel share the same value.",
+      "Syllabic nasals: m and n as onset consonants (before a vowel) use plain tiles. When m or n stands ALONE as a syllable it needs a toned tile — ḿ/m̄/m̀ (high/mid/low) or ń/n̄/ǹ.",
       "Nasalisation (̃) is the only diacritic tile in L4 — apply it on top of any toned vowel (e.g. á+̃ → ã́).",
       "Process bonuses: Tonal contrast (>1 tone in word) +15 · Uniform tone +5 · Nasalisation +10 · Elision site V·V +10 · Play all 9 tiles: +30 bingo bonus."
     ]
