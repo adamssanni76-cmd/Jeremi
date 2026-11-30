@@ -184,17 +184,17 @@ html,body{background:var(--bg);color:var(--ink);font-family:Georgia,serif;min-he
     overflow:hidden;
   }
 
-  /* Top bar — compact */
+  /* Top bar — extra compact in landscape */
   .topbar {
     flex-shrink:0;
-    padding:4px 10px;
-    font-size:0.75rem;
-    min-height:36px;
+    padding:3px 8px;
+    font-size:0.7rem;
+    min-height:30px;
   }
 
   .topbar button {
-    font-size:0.65rem;
-    padding:3px 6px;
+    font-size:0.6rem;
+    padding:2px 5px;
   }
 
   /* Main layout — board left, scores right */
@@ -203,7 +203,7 @@ html,body{background:var(--bg);color:var(--ink);font-family:Georgia,serif;min-he
     flex-direction:row !important;
     flex:1;
     min-height:0;
-    overflow:hidden;
+    overflow:visible;
   }
 
   /* Scoreboard — right side, compact */
@@ -220,18 +220,17 @@ html,body{background:var(--bg);color:var(--ink);font-family:Georgia,serif;min-he
   /* Word log — hide on mobile */
   .word-log { display:none !important; }
 
-  /* Board outer — takes all space, scrollable */
+  /* Board outer — takes all space, scrollable in both axes */
   .board-outer {
     flex:1;
     order:1;
-    overflow:scroll !important;
+    overflow:auto !important;
     -webkit-overflow-scrolling:touch;
     touch-action:pan-x pan-y pinch-zoom;
     background:#050508;
-    padding:4px;
+    padding:2px;
     min-width:0;
     min-height:0;
-    position:relative;
   }
 
   /* JEREMI side label — hide */
@@ -240,41 +239,42 @@ html,body{background:var(--bg);color:var(--ink);font-family:Georgia,serif;min-he
   /* Tile reference — hide */
   .tile-ref { display:none !important; }
 
-  /* Board — fixed 34px cells */
+  /* Board — 24px cells so ~11 rows fit in a landscape phone height */
   .board {
     display:grid !important;
-    grid-template-columns:repeat(15,34px) !important;
-    grid-template-rows:repeat(15,34px) !important;
-    gap:2px !important;
+    grid-template-columns:repeat(15,24px) !important;
+    grid-template-rows:repeat(15,24px) !important;
+    gap:1px !important;
     width:max-content !important;
+    height:max-content !important;
     touch-action:pan-x pan-y pinch-zoom;
   }
 
   .cell {
-    width:34px !important;
-    height:34px !important;
-    font-size:7px !important;
-    border-radius:2px !important;
+    width:24px !important;
+    height:24px !important;
+    font-size:6px !important;
+    border-radius:1px !important;
   }
 
   .board-tile {
-    width:31px !important;
-    height:31px !important;
-    font-size:11px !important;
+    width:21px !important;
+    height:21px !important;
+    font-size:9px !important;
   }
 
-  .board-tile .pts { font-size:6px !important; }
+  .board-tile .pts { font-size:5px !important; }
 
-  /* Rack area — bottom strip */
+  /* Rack area — slim bottom strip */
   .rack-area {
     flex-shrink:0;
     background:#13131a;
-    border-top:2px solid #2a2f36;
-    padding:4px 8px;
+    border-top:1px solid #2a2f36;
+    padding:3px 6px;
     display:flex;
     align-items:center;
-    gap:8px;
-    overflow:hidden;
+    gap:6px;
+    overflow:visible;
   }
 
   .rack-label { display:none !important; }
@@ -283,19 +283,19 @@ html,body{background:var(--bg);color:var(--ink);font-family:Georgia,serif;min-he
   .rack {
     display:flex !important;
     flex-wrap:nowrap !important;
-    gap:4px !important;
+    gap:3px !important;
     overflow-x:auto !important;
     -webkit-overflow-scrolling:touch;
-    flex-shrink:0;
-    max-width:55vw;
+    flex-shrink:1;
+    flex:1;
     padding:2px;
   }
 
   .rtile {
     flex-shrink:0 !important;
-    width:40px !important;
-    height:48px !important;
-    font-size:0.9rem !important;
+    width:38px !important;
+    height:42px !important;
+    font-size:0.85rem !important;
     touch-action:manipulation;
   }
 
@@ -305,13 +305,13 @@ html,body{background:var(--bg);color:var(--ink);font-family:Georgia,serif;min-he
     grid-template-columns:repeat(2,1fr) !important;
     gap:3px !important;
     flex-shrink:0;
-    width:80px;
+    width:76px;
   }
 
   .action-row .btn {
-    min-height:28px !important;
-    font-size:0.55rem !important;
-    padding:3px 4px !important;
+    min-height:26px !important;
+    font-size:0.5rem !important;
+    padding:2px 3px !important;
     white-space:nowrap;
     width:100% !important;
   }
