@@ -255,12 +255,14 @@ html,body{background:var(--bg);color:var(--ink);font-family:Georgia,serif;min-he
     height:20px !important;
     font-size:5px !important;
     border-radius:1px !important;
+    touch-action:pan-x pan-y pinch-zoom;
   }
 
   .board-tile {
     width:17px !important;
     height:17px !important;
     font-size:8px !important;
+    touch-action:pan-x pan-y pinch-zoom;
   }
 
   .board-tile .pts { font-size:4px !important; }
@@ -289,14 +291,19 @@ html,body{background:var(--bg);color:var(--ink);font-family:Georgia,serif;min-he
     flex-shrink:1;
     flex:1;
     padding:2px;
+    min-height:0 !important;
+    background:transparent !important;
+    border:none !important;
   }
 
-  .rtile {
+  /* rack-tile is the class renderRack() actually creates — was wrongly .rtile */
+  .rack-tile {
     flex-shrink:0 !important;
-    width:38px !important;
-    height:42px !important;
-    font-size:0.85rem !important;
+    width:36px !important;
+    height:40px !important;
+    font-size:0.8rem !important;
     touch-action:manipulation;
+    border-radius:4px !important;
   }
 
   /* Action buttons — compact grid in landscape */
