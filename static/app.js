@@ -1703,7 +1703,7 @@ function confirmPlay(){
     document.getElementById("infoBtns").innerHTML=`
       <button class="btn" style="background:#a33;color:#fff" onclick="doChallenge(true)">✗ Challenge</button>
       <button class="btn primary" onclick="doChallenge(false)">✓ Accept</button>`;
-    window._pp={ws,total,pset,_l4procs};
+    window._pp={ws,total,pset,_l4procs,words:[word]};
     return;
   }
 
@@ -1773,22 +1773,48 @@ function confirmPlay(){
   document.getElementById("infoBtns").innerHTML=`
     <button class="btn" style="background:#a33;color:#fff" onclick="doChallenge(true)">✗ Challenge</button>
     <button class="btn primary" onclick="doChallenge(false)">✓ Accept</button>`;
-  window._pp={ws,total,pset,_l4procs};
+  window._pp={ws,total,pset,_l4procs,words};
 }
 
 function doChallenge(ch){
   document.getElementById("ovInfo").classList.remove("show");
-  if(ch){
-    // Challenge upheld: deduct the turn's score as penalty
-    const{ws,total,pset,_l4procs}=window._pp;
+  const{ws,total,pset,_l4procs,words}=window._pp;
+
+  if(!ch){
+    // Challenger accepted the word — word stands regardless of validity
+    finalise(ws,total,pset,_l4procs);
+    return;
+  }
+
+  // Challenger pressed "Challenge" — now we find out who was wrong
+  // Re-validate the word to settle the challenge
+  let wordIsValid=true;
+  if(words&&words.length){
+    for(const wt of words){
+      const res=G.level===4?validateYorubaWord(wt):G.level===3?validateL3Word(wt):validateWord(wt);
+      if(!res.ok){wordIsValid=false;break;}
+    }
+  }
+
+  if(!wordIsValid){
+    // Challenge UPHELD — word player (G.ci) was wrong
+    // They lose the turn's points and their next turn
     const penalty=Math.max(0,total);
     G.players[G.ci].score-=penalty;
     G.hist.push({tn:G.tn,player:G.players[G.ci].name,word:`❌ ${ws}`,score:-penalty});
     rollback();
-    showToast(`Challenge upheld — −${penalty} pts`,"err");
+    // Skip the word player's next turn as extra penalty
+    G.players[G.ci].skipNext=true;
+    showToast(`✓ Challenge correct — ${G.players[G.ci].name} loses ${penalty} pts & next turn`,"info");
     advanceTurn();
+  } else {
+    // Challenge FAILED — the word was actually valid, challenger was wrong
+    // Word stands and scores normally; challenger loses their next turn
+    const ni=(G.ci+1)%G.players.length;
+    G.players[ni].skipNext=true;
+    showToast(`✗ Challenge failed — ${G.players[ni].name} loses next turn`,"info");
+    finalise(ws,total,pset,_l4procs);
   }
-  else{const{ws,total,pset,_l4procs}=window._pp;finalise(ws,total,pset,_l4procs);}
 }
 
 function finalise(ws,total,pset,l4procs){
