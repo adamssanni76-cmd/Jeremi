@@ -1548,7 +1548,7 @@ function onTile(idx){
 
 function onCell(r,c){
   if(G.players[G.ci].isAI)return;
-  if(G.si<0){showToast("Select a tile first.","err");return;}
+  if(G.si<0){return;}
   const hand=G.players[G.ci].hand;
   const tile=hand[G.si];if(!tile)return;
   const bc=G.board[r][c];
@@ -1558,15 +1558,15 @@ function onCell(r,c){
     // A cell has a tile if it has a symbol property (not just a bonus string)
     const hasSymbol = bc && typeof bc === "object" && bc.symbol;
     if(tile.type==="D"||tile.type==="diacritic"){
-      if(!hasSymbol){showToast("Select an existing tile on the board to apply the diacritic.","err");return;}
+      if(!hasSymbol){return;}
       // Client-side environment check before sending to server
       const envErr=diacEnv(tile.symbol,r,c);
-      if(envErr){showToast(envErr,"err");return;}
+      if(envErr){return;}
       // Optimistic board update so subsequent diacritic checks see accurate adjacency
       const _mpNewSym=G.level===4?yorubaCompose(G.board[r][c].symbol,tile.symbol):G.board[r][c].symbol+tile.symbol;
       G.board[r][c]={...G.board[r][c],symbol:_mpNewSym,points:G.board[r][c].points+tile.points};
     } else {
-      if(hasSymbol){showToast("Square occupied.","err");return;}
+      if(hasSymbol){return;}
       // Optimistic board update so diacEnv checks on the next tile are accurate
       G.board[r][c]={symbol:tile.symbol,points:tile.points,type:tile.type};
     }
@@ -1579,9 +1579,9 @@ function onCell(r,c){
 
   // DIACRITIC (local)
   if(tile.type==="D"||tile.type==="diacritic"){
-    if(!(bc && typeof bc === "object" && bc.symbol)){showToast("Select an existing tile on the board to apply the diacritic.","err");return;}
+    if(!(bc && typeof bc === "object" && bc.symbol)){return;}
     const envErr=diacEnv(tile.symbol,r,c);
-    if(envErr){showToast(envErr,"err");return;}
+    if(envErr){return;}
     const prev={sym:bc.symbol,pts:bc.points};
     const newSym=G.level===4?yorubaCompose(bc.symbol,tile.symbol):bc.symbol+tile.symbol;
     G.board[r][c]={...bc,symbol:newSym,points:bc.points+tile.points,diac:tile.symbol};
@@ -1592,16 +1592,16 @@ function onCell(r,c){
   }
 
   // BASE TILE (local)
-  if(bc?.symbol){showToast("Square occupied.","err");return;}
+  if(bc?.symbol){return;}
   const rp=G.placed.filter(p=>!p.isDiac&&!p.isBnd);
-  if(!G.bht&&rp.length===0&&r!==SR){showToast("First tile must be on row 8 (★).","err");return;}
+  if(!G.bht&&rp.length===0&&r!==SR){return;}
   if(rp.length>=1){
     const rows=rp.map(p=>p.row),cols=rp.map(p=>p.col);
-    if(rp.length===1){if(r!==rows[0]&&c!==cols[0]){showToast("Tiles must be in a line.","err");return;}}
+    if(rp.length===1){if(r!==rows[0]&&c!==cols[0]){return;}}
     else{
       const sR=rows.every(v=>v===rows[0]),sC=cols.every(v=>v===cols[0]);
-      if(sR&&r!==rows[0]){showToast(`All on row ${rows[0]+1}.`,"err");return;}
-      if(sC&&c!==cols[0]){showToast(`All on col ${cols[0]+1}.`,"err");return;}
+      if(sR&&r!==rows[0]){return;}
+      if(sC&&c!==cols[0]){return;}
     }
   }
   G.board[r][c]={symbol:tile.symbol,points:tile.points,type:tile.type};
@@ -1675,7 +1675,20 @@ function confirmPlay(){
     const pset=new Set(dp.map(p=>`${p.row},${p.col}`));
     let total=scoreTiles(word,pset);
     const res=G.level===4?validateYorubaWord(word):G.level===3?validateL3Word(word):validateWord(word);
-    if(!res.ok){G.placed=[];showToast("❌ "+res.r,"err");return;}
+    if(!res.ok){
+      // Penalty: deduct the turn's score (minimum 0) instead of blocking
+      const penalty=Math.max(0,total);
+      G.players[G.ci].score-=penalty;
+      G.hist.push({tn:G.tn,player:G.players[G.ci].name,word:`❌ ${ws}`,score:-penalty});
+      showToast(`❌ Invalid — −${penalty} pts`,"err");
+      // vs AI: also skip the player's next turn
+      const ni2=(G.ci+1)%G.players.length;
+      if(G.players[ni2].isAI){G.players[G.ci].skipNext=true;}
+      G.placed=[];
+      const needed=9-G.players[G.ci].hand.length;
+      if(needed>0)G.players[G.ci].hand.push(...drawTiles(needed));
+      advanceTurn();return;
+    }
     let _l4procs=[];
     if(G.level===4){_l4procs=detectYorubaProcesses(ws);total+=_l4procs.reduce((s,p)=>s+p.bonus,0);}
     const ni=(G.ci+1)%G.players.length;
@@ -1711,13 +1724,32 @@ function confirmPlay(){
 
   const words=getAllWords(rp);
   if(!words.length){showToast("No word formed.","err");return;}
-  for(const wt of words){
-    const res=G.level===4?validateYorubaWord(wt):G.level===3?validateL3Word(wt):validateWord(wt);
-    if(!res.ok){rollback();showToast(`❌ ${res.r}`,"err");return;}
-  }
 
+  // Check validity — but allow invalid words through with a point penalty
   const pset=new Set(rp.map(p=>`${p.row},${p.col}`));
   let total=words.reduce((s,wt)=>s+scoreTiles(wt,pset),0);
+  let wordInvalid=false;
+  let invalidReason="";
+  for(const wt of words){
+    const res=G.level===4?validateYorubaWord(wt):G.level===3?validateL3Word(wt):validateWord(wt);
+    if(!res.ok){wordInvalid=true;invalidReason=res.r;break;}
+  }
+
+  if(wordInvalid){
+    // Penalty: deduct the turn's score (minimum 0)
+    const penalty=Math.max(0,total);
+    G.players[G.ci].score-=penalty;
+    const ws0=words[0].filter(t=>t.type!=="boundary").map(t=>t.symbol).join("");
+    G.hist.push({tn:G.tn,player:G.players[G.ci].name,word:`❌ ${ws0}`,score:-penalty});
+    showToast(`❌ Invalid — −${penalty} pts`,"err");
+    // vs AI: also skip the player's next turn
+    const niChk=(G.ci+1)%G.players.length;
+    if(G.players[niChk].isAI){G.players[G.ci].skipNext=true;}
+    rollback();
+    const needed=9-G.players[G.ci].hand.length;
+    if(needed>0)G.players[G.ci].hand.push(...drawTiles(needed));
+    advanceTurn();return;
+  }
   // Level 3: diacritic tiles score double
   if(G.level===3){
     const diacBonus=words[0].filter(t=>pset.has(`${t.row},${t.col}`)&&t.type==="D").reduce((s,t)=>s+t.points,0);
@@ -1746,7 +1778,16 @@ function confirmPlay(){
 
 function doChallenge(ch){
   document.getElementById("ovInfo").classList.remove("show");
-  if(ch){rollback();showToast("Challenge upheld — word withdrawn.","info");}
+  if(ch){
+    // Challenge upheld: deduct the turn's score as penalty
+    const{ws,total,pset,_l4procs}=window._pp;
+    const penalty=Math.max(0,total);
+    G.players[G.ci].score-=penalty;
+    G.hist.push({tn:G.tn,player:G.players[G.ci].name,word:`❌ ${ws}`,score:-penalty});
+    rollback();
+    showToast(`Challenge upheld — −${penalty} pts`,"err");
+    advanceTurn();
+  }
   else{const{ws,total,pset,_l4procs}=window._pp;finalise(ws,total,pset,_l4procs);}
 }
 
