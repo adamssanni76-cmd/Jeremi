@@ -168,11 +168,20 @@ def on_place(data):
         if not valid:
             player["hand"].insert(ti if ti < len(player["hand"]) else len(player["hand"]), tile)
             emit("error", {"msg": reason}); return
+        prev_symbol = cell["symbol"]
+        prev_points = cell["points"]
         cell["symbol"] = unicodedata.normalize("NFC", cell["symbol"] + tile["symbol"])
         cell["diacritic"] = tile["symbol"]
         cell["points"] += tile["points"]
         # tile already popped above — do NOT pop again
-        room["placed_this_turn"].append({"tile": cell, "row": row, "col": col, "bonus": room["bonus_squares"].get((row,col)), "isDiac": True})
+        room["placed_this_turn"].append({
+            "tile": copy.deepcopy(tile),   # the diacritic tile itself (for hand restore)
+            "row": row, "col": col,
+            "bonus": room["bonus_squares"].get((row, col)),
+            "isDiac": True,
+            "prev_symbol": prev_symbol,
+            "prev_points": prev_points,
+        })
     else:
         if isinstance(cell, dict) and "symbol" in cell:
             # tile already popped — put it back
@@ -244,9 +253,18 @@ def on_submit(data):
     for wt in all_words: procs.extend(detect_processes(wt, board))
 
     # Snapshot placed tiles NOW, before clearing placed_this_turn
-    placed_snapshot = [{"tile": dict(pt["tile"]), "row": pt["row"], "col": pt["col"],
-                        "bonus": pt.get("bonus"), "isDiac": pt.get("isDiac", False)}
-                       for pt in placed]
+    placed_snapshot = []
+    for pt in placed:
+        entry = {
+            "tile": dict(pt["tile"]),
+            "row": pt["row"], "col": pt["col"],
+            "bonus": pt.get("bonus"),
+            "isDiac": pt.get("isDiac", False),
+        }
+        if pt.get("isDiac"):
+            entry["prev_symbol"] = pt.get("prev_symbol")
+            entry["prev_points"] = pt.get("prev_points")
+        placed_snapshot.append(entry)
 
     room["placed_this_turn"] = []
     room["consecutive_passes"] = 0
@@ -331,11 +349,28 @@ def on_challenge_response(data):
             word_valid = pending.get("word_is_valid", True)
 
             if not word_valid:
-                # Challenge UPHELD — player is wrong
-                # Player withdraws tiles, score deducted, loses next turn
+                # Challenge UPHELD — remove tiles from board, restore hand, deduct score
+                board = room["board"]
+                bs    = room["bonus_squares"]
+                for pt in reversed(pending.get("placed_tiles", [])):
+                    r, c = pt["row"], pt["col"]
+                    if pt.get("isDiac"):
+                        # Restore cell to its pre-diacritic state
+                        if isinstance(board[r][c], dict):
+                            board[r][c]["symbol"] = pt.get("prev_symbol", board[r][c]["symbol"])
+                            board[r][c]["points"]  = pt.get("prev_points", board[r][c]["points"])
+                            board[r][c].pop("diacritic", None)
+                    else:
+                        # Remove base tile, restore bonus square marker if any
+                        bonus = bs.get((r, c))
+                        board[r][c] = {"bonus": bonus} if bonus else None
+                    # Return tile to player's hand
+                    tile = pt.get("tile")
+                    if tile and tile.get("type") != "boundary":
+                        acting_player["hand"].append(copy.deepcopy(tile))
+
                 acting_player["score"] -= pending["score"]
                 acting_player["skip_next"] = True
-                replenish_hand(acting_player, room["bag"])
                 socketio.emit("challenge_result", {
                     "upheld": True,
                     "challenger": challenger["name"],
