@@ -3,7 +3,7 @@ from flask_socketio import SocketIO, emit, join_room
 import uuid, copy, sys, os, random
 
 sys.path.insert(0, os.path.dirname(__file__))
-from jeremi import (
+from jeremi_updated import (
     all_tiles, build_bag, create_board, deal_tiles,
     validate_word, calculate_score, get_word_tiles,
     get_all_new_words, detect_processes,

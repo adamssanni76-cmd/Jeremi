@@ -1722,7 +1722,7 @@ def validate_word(word_tiles, board):
         s2_is_cons = not is_vowel_like(s2) and s2_nfc not in SYLLABIC_NASALS
         if s1_is_cons and s2_is_cons:
             if s2 in GLIDES:
-                if i + 2 < len(symbols) and symbols[i+2] in VOWELS:
+                if i + 2 < len(symbols) and is_vowel_like(symbols[i+2]):
                     continue
                 return False, f"Glide /{s2}/ must be followed by a vowel (CGV). Got /{s1}{s2}../."
             elif s1 in GLIDES:
