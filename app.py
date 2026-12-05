@@ -219,16 +219,8 @@ def on_submit(data):
     if not placed: emit("error", {"msg": "No tiles placed!"}); return
     board, bs, player = room["board"], room["bonus_squares"], room["players"][pi]
     all_words = get_all_new_words(placed, board, bs)
-    for wt in all_words:
-        valid, reason = validate_word(wt, board)
-        if not valid:
-            emit("error", {"msg": f"Invalid: {reason}"})
-            withdraw_tiles(placed, board, bs)
-            for pt in placed:
-                if pt["tile"].get("type") != "boundary" and not pt.get("isDiac"):
-                    player["hand"].append(pt["tile"])
-            room["placed_this_turn"] = []
-            broadcast_state(room_id); send_hand(room_id, pi); return
+    # NOTE: We do NOT reject invalid words here — any word can be played.
+    # The opponent can challenge after seeing it; the challenge handler re-validates.
     score = calculate_score(placed, board, bs)
     if len([p for p in placed if not p.get("isDiac")]) == 9: score += 30
     player["score"] += score
@@ -242,15 +234,15 @@ def on_submit(data):
     word_str = " + ".join(all_word_strs) if all_word_strs else ""
     procs = []
     for wt in all_words: procs.extend(detect_processes(wt, board))
+
+    # Snapshot placed tiles NOW, before clearing placed_this_turn
+    placed_snapshot = [{"tile": dict(pt["tile"]), "row": pt["row"], "col": pt["col"],
+                        "bonus": pt.get("bonus"), "isDiac": pt.get("isDiac", False)}
+                       for pt in placed]
+
     room["placed_this_turn"] = []
     room["consecutive_passes"] = 0
     room["history"].append({"turn": room["turn_number"], "player": player["name"], "word": word_str, "score": score})
-
-    # Store pending play for challenge window
-    # Keep a snapshot of placed tiles for re-validation if challenged
-    placed_snapshot = [{"tile": dict(pt["tile"]), "row": pt["row"], "col": pt["col"],
-                        "bonus": pt.get("bonus"), "isDiac": pt.get("isDiac",False)}
-                       for pt in room["placed_this_turn_snapshot"]] if "placed_this_turn_snapshot" in room else []
 
     room["pending_play"] = {
         "player_index": pi,
@@ -318,24 +310,25 @@ def on_challenge_response(data):
     # Check if all other players have responded
     if len(pending["challenges_received"]) >= pending["num_other_players"]:
         # Check if anyone challenged
+        word_valid = True  # default — set properly inside challenge block
         if any(pending["challenges_received"].values()):
             acting_player = room["players"][pending["player_index"]]
             challenger_idx = next(i for i,v in pending["challenges_received"].items() if v)
             challenger = room["players"][challenger_idx]
 
-            # Re-validate the word using stored placed tiles
+            # Re-validate using the board as it now stands (tiles are already on it)
             placed_snap = pending.get("placed_tiles", [])
             word_valid = True
             if placed_snap:
                 try:
-                    all_words = get_all_new_words(placed_snap, room["board"], room["bonus_squares"])
-                    for wt in all_words:
+                    all_words_chk = get_all_new_words(placed_snap, room["board"], room["bonus_squares"])
+                    for wt in all_words_chk:
                         valid, _ = validate_word(wt, room["board"])
                         if not valid:
                             word_valid = False
                             break
-                except:
-                    word_valid = True  # give benefit of doubt
+                except Exception:
+                    word_valid = True  # give benefit of doubt on error
 
             if not word_valid:
                 # Challenge UPHELD — player is wrong
@@ -377,31 +370,10 @@ def on_challenge_response(data):
                 "message": "Word accepted!"
             }, room=room_id)
 
-        # If word was NOT upheld (word stands), emit word_played for log
-        if not any(pending["challenges_received"].values()) or \
-           (any(pending["challenges_received"].values()) and True):  # always emit result
-            pass  # challenge_result handles display
-
-        # Emit word_played so word log updates on all clients
-        if not (any(pending["challenges_received"].values()) and True):
-            pass
-        # Always emit word_played for the log when word stands
-        pending_word_valid = True
-        if any(pending["challenges_received"].values()):
-            # Re-check if upheld
-            placed_snap = pending.get("placed_tiles", [])
-            if placed_snap:
-                try:
-                    aw = get_all_new_words(placed_snap, room["board"], room["bonus_squares"])
-                    for wt in aw:
-                        v, _ = validate_word(wt, room["board"])
-                        if not v:
-                            pending_word_valid = False
-                            break
-                except:
-                    pending_word_valid = True
-
-        if pending_word_valid:
+        # Emit word_played for the log only when the word stands (no challenge, or challenge failed)
+        someone_challenged = any(pending["challenges_received"].values())
+        word_stood = (not someone_challenged) or (someone_challenged and word_valid)
+        if word_stood:
             socketio.emit("word_played", {
                 "player": room["players"][pending["player_index"]]["name"],
                 "word": pending["word"],
