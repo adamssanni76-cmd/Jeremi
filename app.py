@@ -240,7 +240,8 @@ def on_submit(data):
             break
     score = calculate_score(placed, board, bs)
     if len([p for p in placed if not p.get("isDiac")]) == 9: score += 30
-    player["score"] += score
+    # Do NOT commit the score yet — wait for challenge resolution.
+    # Score is added in on_challenge_response only if the word stands.
     replenish_hand(player, room["bag"])
     # Build word strings for ALL words formed (main + side words)
     all_word_strs = []
@@ -349,26 +350,24 @@ def on_challenge_response(data):
             word_valid = pending.get("word_is_valid", True)
 
             if not word_valid:
-                # Challenge UPHELD — remove tiles from board, restore hand, deduct score
+                # Challenge UPHELD — remove tiles from board, restore hand, deduct score as penalty
                 board = room["board"]
                 bs    = room["bonus_squares"]
                 for pt in reversed(pending.get("placed_tiles", [])):
                     r, c = pt["row"], pt["col"]
                     if pt.get("isDiac"):
-                        # Restore cell to its pre-diacritic state
                         if isinstance(board[r][c], dict):
                             board[r][c]["symbol"] = pt.get("prev_symbol", board[r][c]["symbol"])
                             board[r][c]["points"]  = pt.get("prev_points", board[r][c]["points"])
                             board[r][c].pop("diacritic", None)
                     else:
-                        # Remove base tile, restore bonus square marker if any
                         bonus = bs.get((r, c))
                         board[r][c] = {"bonus": bonus} if bonus else None
-                    # Return tile to player's hand
                     tile = pt.get("tile")
                     if tile and tile.get("type") != "boundary":
                         acting_player["hand"].append(copy.deepcopy(tile))
 
+                # Score was NOT added at submission — deduct it now as the penalty
                 acting_player["score"] -= pending["score"]
                 acting_player["skip_next"] = True
                 socketio.emit("challenge_result", {
@@ -381,8 +380,9 @@ def on_challenge_response(data):
                                f"{acting_player['name']} loses {pending['score']} pts and next turn."
                 }, room=room_id)
             else:
-                # Challenge FAILED — challenger is wrong
-                # Challenger's score deducted by the word's score, loses next turn
+                # Challenge FAILED — word stands, commit the word player's score now
+                acting_player["score"] += pending["score"]
+                # Challenger loses their next turn as penalty
                 challenger["score"] -= pending["score"]
                 challenger["skip_next"] = True
                 socketio.emit("challenge_result", {
@@ -395,7 +395,8 @@ def on_challenge_response(data):
                                f"{challenger['name']} loses {pending['score']} pts and next turn."
                 }, room=room_id)
         else:
-            # No challenge — word stands
+            # No challenge — word stands, commit score now
+            room["players"][pending["player_index"]]["score"] += pending["score"]
             socketio.emit("challenge_result", {
                 "upheld": False,
                 "player": room["players"][pending["player_index"]]["name"],
