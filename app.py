@@ -219,8 +219,16 @@ def on_submit(data):
     if not placed: emit("error", {"msg": "No tiles placed!"}); return
     board, bs, player = room["board"], room["bonus_squares"], room["players"][pi]
     all_words = get_all_new_words(placed, board, bs)
-    # NOTE: We do NOT reject invalid words here — any word can be played.
-    # The opponent can challenge after seeing it; the challenge handler re-validates.
+    # Validate now while we have fresh word data — but do NOT reject.
+    # Store the result so the challenge handler can use it without re-validating.
+    word_is_valid = True
+    invalid_reason = ""
+    for wt in all_words:
+        v, reason = validate_word(wt, board)
+        if not v:
+            word_is_valid = False
+            invalid_reason = reason
+            break
     score = calculate_score(placed, board, bs)
     if len([p for p in placed if not p.get("isDiac")]) == 9: score += 30
     player["score"] += score
@@ -253,6 +261,8 @@ def on_submit(data):
         "challenges_received": {},
         "num_other_players": len(room["players"]) - 1,
         "placed_tiles": placed_snapshot,
+        "word_is_valid": word_is_valid,
+        "invalid_reason": invalid_reason,
     }
 
     # Broadcast challenge window to all players
@@ -316,19 +326,9 @@ def on_challenge_response(data):
             challenger_idx = next(i for i,v in pending["challenges_received"].items() if v)
             challenger = room["players"][challenger_idx]
 
-            # Re-validate using the board as it now stands (tiles are already on it)
-            placed_snap = pending.get("placed_tiles", [])
-            word_valid = True
-            if placed_snap:
-                try:
-                    all_words_chk = get_all_new_words(placed_snap, room["board"], room["bonus_squares"])
-                    for wt in all_words_chk:
-                        valid, _ = validate_word(wt, room["board"])
-                        if not valid:
-                            word_valid = False
-                            break
-                except Exception:
-                    word_valid = True  # give benefit of doubt on error
+            # Use the validity result stored at submission time
+            # (re-validating after tiles are on the board doesn't work reliably)
+            word_valid = pending.get("word_is_valid", True)
 
             if not word_valid:
                 # Challenge UPHELD — player is wrong
@@ -341,7 +341,8 @@ def on_challenge_response(data):
                     "challenger": challenger["name"],
                     "player": acting_player["name"],
                     "score_lost": pending["score"],
-                    "message": f"Challenge upheld! /{pending['word']}/ is invalid. "
+                    "message": f"Challenge upheld! /{pending['word']}/ is invalid"
+                               f"{': ' + pending['invalid_reason'] if pending.get('invalid_reason') else ''}. "
                                f"{acting_player['name']} loses {pending['score']} pts and next turn."
                 }, room=room_id)
             else:
